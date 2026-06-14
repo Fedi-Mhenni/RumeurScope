@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>RumeurScope — Simulation SIR de propagation</title>
+    <link rel="stylesheet" href="styles/style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+</head>
+<body>
+<div id="app">
+
+    <!-- ═══════════════════════════════════════════════
+         HEADER — Brand + Stats + Tools
+    ═══════════════════════════════════════════════ -->
+    <header id="app-header" role="banner">
+
+        <div class="header-brand">
+            <svg class="brand-icon" width="22" height="22" viewBox="0 0 22 22" fill="none" aria-hidden="true">
+                <circle cx="11" cy="11" r="3.5" fill="#ff4b5c"/>
+                <circle cx="11" cy="11" r="7"   fill="none" stroke="#ff4b5c" stroke-width="1"   stroke-dasharray="3 2.5" opacity="0.45"/>
+                <circle cx="11" cy="11" r="10.5" fill="none" stroke="#ff4b5c" stroke-width="0.6" stroke-dasharray="2 4"   opacity="0.2"/>
+            </svg>
+            <div class="brand-text">
+                <span class="brand-name">RumeurScope</span>
+                <span class="brand-sub">Modèle SIR</span>
+            </div>
+        </div>
+
+        <div class="header-stats" role="status" aria-live="polite" aria-label="Statistiques de simulation">
+            <div class="hstat hstat--s">
+                <span class="hstat-dot" aria-hidden="true"></span>
+                <span class="hstat-label">Ignorant <span class="hstat-sub">(Inconnu)</span></span>
+                <strong class="hstat-value" id="countS">0</strong>
+            </div>
+            <div class="hstat hstat--i">
+                <span class="hstat-dot" aria-hidden="true"></span>
+                <span class="hstat-label">Spreader <span class="hstat-sub">(Propagateur)</span></span>
+                <strong class="hstat-value" id="countI">0</strong>
+            </div>
+            <div class="hstat hstat--r">
+                <span class="hstat-dot" aria-hidden="true"></span>
+                <span class="hstat-label">Stifler <span class="hstat-sub">(Découragé)</span></span>
+                <strong class="hstat-value" id="countR">0</strong>
+            </div>
+
+            <div class="hstat-divider" aria-hidden="true"></div>
+
+            <div class="hstat">
+                <span class="hstat-label">Ticks</span>
+                <strong class="hstat-value hstat-mono" id="tickCount">0</strong>
+            </div>
+            <div class="hstat">
+                <span class="hstat-label">Croyance</span>
+                <strong class="hstat-value hstat-mono" id="avgBelief">0</strong><span class="hstat-unit">%</span>
+            </div>
+
+            <div class="hstat-divider" aria-hidden="true"></div>
+
+            <div class="hstat hstat--r0">
+                <span class="hstat-label">R<sub>eff</sub></span>
+                <strong class="hstat-value hstat-mono" id="r0Value">—</strong>
+                <span class="hstat-pill" id="r0Status" aria-label="Statut R effectif"></span>
+            </div>
+            <div class="hstat hstat--cluster">
+                <span class="hstat-label">Clustering</span>
+                <strong class="hstat-value hstat-mono" id="clusterValue">—</strong>
+            </div>
+        </div>
+
+        <div class="header-tools">
+            <button id="guideBtn" class="tool-btn" aria-label="Guide d'utilisation" title="Guide (G)">
+                <svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                    <circle cx="7.5" cy="7.5" r="6.5"/>
+                    <path d="M7.5 6.5v4.5M7.5 5h.01" stroke-linecap="round"/>
+                </svg>
+                Guide
+            </button>
+            <button id="mathsBtn" class="tool-btn tool-btn--primary" aria-label="Les mathématiques derrière" title="Maths (M)">
+                <svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                    <path d="M2 7.5h11M7.5 2v11" stroke-linecap="round"/>
+                    <path d="M2.5 4.5L5 7.5 2.5 10.5M10 4.5l2.5 3-2.5 3" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2"/>
+                </svg>
+                Maths
+            </button>
+        </div>
+
+    </header>
+
+    <!-- ═══════════════════════════════════════════════
+         CANVAS AREA
+    ═══════════════════════════════════════════════ -->
+    <main id="canvas-area">
+        <canvas id="networkCanvas"
+                role="img"
+                aria-label="Visualisation du réseau social en simulation"
+                tabindex="0"></canvas>
+
+        <div id="canvas-hint" aria-hidden="true">
+            Cliquez sur un nœud pour le désigner comme patient zéro
+        </div>
+    </main>
+
+    <!-- ═══════════════════════════════════════════════
+         CONTROL DOCK
+    ═══════════════════════════════════════════════ -->
+    <div id="controls" role="region" aria-label="Panneau de contrôle">
+
+        <!-- ROW 1: Primary actions + timeline -->
+        <div class="ctrl-row ctrl-primary">
+
+            <div class="ctrl-group">
+                <button id="playPauseBtn" class="btn-play" aria-label="Lancer la simulation">
+                    <svg class="play-icon" width="11" height="13" viewBox="0 0 11 13" fill="currentColor" aria-hidden="true"><path d="M0 0.5v12L11 6.5 0 0.5z"/></svg>
+                    <svg class="pause-icon" width="11" height="13" viewBox="0 0 11 13" fill="currentColor" aria-hidden="true" style="display:none"><rect x="0" y="0.5" width="4" height="12" rx="1"/><rect x="7" y="0.5" width="4" height="12" rx="1"/></svg>
+                    <span id="playPauseLabel">PLAY</span>
+                </button>
+                <button id="resetBtn" class="btn-ctrl" aria-label="Réinitialiser la simulation">
+                    <svg width="13" height="13" viewBox="0 0 13 13" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M1 6.5a5.5 5.5 0 1 0 1.2-3.5M1 3V1h2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    Reset
+                </button>
+                <button id="newNetworkBtn" class="btn-ctrl" aria-label="Générer un nouveau réseau">
+                    <svg width="13" height="13" viewBox="0 0 13 13" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="2.5" cy="2.5" r="1.5"/><circle cx="10.5" cy="2.5" r="1.5"/><circle cx="6.5" cy="10.5" r="1.5"/><path d="M4 2.5h5M2.5 4l4 5M10.5 4l-4 5" stroke-linecap="round"/></svg>
+                    Nouveau
+                </button>
+                <button id="fullscreenBtn" class="btn-ctrl btn-icon" aria-label="Mode plein écran">
+                    <svg width="13" height="13" viewBox="0 0 13 13" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M1 4.5V1h3.5M8.5 1H12v3.5M12 8.5V12H8.5M4.5 12H1V8.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+            </div>
+
+            <div class="ctrl-sep" aria-hidden="true"></div>
+
+            <div class="ctrl-group">
+                <label class="ctrl-label" for="nodesSlider">Nœuds</label>
+                <input type="range" id="nodesSlider" class="ctrl-range" min="10" max="70" step="5" value="30" aria-label="Nombre de nœuds">
+                <output class="ctrl-output" id="nodesValue" for="nodesSlider">30</output>
+            </div>
+
+            <div class="ctrl-sep" aria-hidden="true"></div>
+
+            <div class="ctrl-group" role="group" aria-label="Vitesse de simulation">
+                <span class="ctrl-label">Vitesse</span>
+                <div class="seg-btns seg-btns--speed">
+                    <button class="speedBtn seg-btn" data-speed="3500" aria-label="Vitesse lente">Lent</button>
+                    <button class="speedBtn seg-btn active" data-speed="1800" aria-label="Vitesse normale">Normal</button>
+                    <button class="speedBtn seg-btn" data-speed="700" aria-label="Vitesse rapide">Rapide</button>
+                </div>
+            </div>
+
+            <div class="ctrl-sep" aria-hidden="true"></div>
+
+            <button id="toggleControlsBtn" class="btn-ctrl btn-icon toggle-btn" aria-label="Afficher/masquer les scénarios" aria-expanded="true" title="Scénarios">
+                <svg width="13" height="13" viewBox="0 0 13 13" fill="currentColor" aria-hidden="true"><circle cx="2" cy="2" r="1.5"/><circle cx="6.5" cy="2" r="1.5"/><circle cx="11" cy="2" r="1.5"/><circle cx="2" cy="6.5" r="1.5"/><circle cx="6.5" cy="6.5" r="1.5"/><circle cx="11" cy="6.5" r="1.5"/><circle cx="2" cy="11" r="1.5"/><circle cx="6.5" cy="11" r="1.5"/><circle cx="11" cy="11" r="1.5"/></svg>
+            </button>
+
+        </div>
+
+        <!-- ROW 2: Scenarios -->
+        <div class="ctrl-row ctrl-scenarios controls-collapsible">
+            <span class="ctrl-label ctrl-label--scenarios" id="scenarios-label">Scénarios</span>
+            <div class="scenario-chips" role="group" aria-labelledby="scenarios-label">
+                <button class="scenarioBtn chip" data-scenario="normal">📊 Normal</button>
+                <button class="scenarioBtn chip" data-scenario="influencerWorld">⭐ Influenceurs</button>
+                <button class="scenarioBtn chip" data-scenario="isolatedWorld">🏝️ Isolés</button>
+                <button class="scenarioBtn chip" data-scenario="communities">🏘️ Communautés</button>
+                <button class="scenarioBtn chip" data-scenario="smallVillage">🏘️ Village</button>
+                <button class="scenarioBtn chip" data-scenario="bigCity">🏙️ Grande ville</button>
+                <button class="scenarioBtn chip" data-scenario="eliteCommunities">👑 Élite</button>
+                <button class="scenarioBtn chip" data-scenario="localEpidemic">🔥 Épidémie</button>
+            </div>
+            <button id="customModeBtn" class="btn-ctrl btn-ctrl--outline" aria-expanded="false">
+                ⚙ Personnalisé
+            </button>
+        </div>
+
+        <!-- ROW 3: Advanced (custom mode) -->
+        <div id="advancedControls" class="ctrl-row ctrl-advanced" style="display:none" aria-hidden="true">
+
+            <div class="adv-group">
+                <span class="ctrl-label" id="profile-label">Profil</span>
+                <div class="seg-btns" role="group" aria-labelledby="profile-label">
+                    <button class="profileBtn seg-btn" data-profile="influencer">Influencer</button>
+                    <button class="profileBtn seg-btn active" data-profile="mixed">Mixte</button>
+                    <button class="profileBtn seg-btn" data-profile="isolated">Isolé</button>
+                </div>
+            </div>
+
+            <div class="adv-sep" aria-hidden="true"></div>
+
+            <div class="adv-group">
+                <span class="ctrl-label" id="structure-label">Structure</span>
+                <div class="seg-btns" role="group" aria-labelledby="structure-label">
+                    <button class="structureBtn seg-btn" data-structure="random">Aléatoire</button>
+                    <button class="structureBtn seg-btn active" data-structure="dense">Dense</button>
+                    <button class="structureBtn seg-btn" data-structure="community">Communautés</button>
+                </div>
+            </div>
+
+            <div class="adv-sep" aria-hidden="true"></div>
+
+            <div class="adv-group">
+                <label class="ctrl-label" for="densitySlider">Densité</label>
+                <input type="range" id="densitySlider" class="ctrl-range" min="0.05" max="0.5" step="0.01" value="0.15">
+                <output class="ctrl-output" id="densityValue" for="densitySlider">0.15</output>
+            </div>
+
+            <div class="adv-group">
+                <label class="ctrl-label" for="customNodesSlider">Nœuds</label>
+                <input type="range" id="customNodesSlider" class="ctrl-range" min="10" max="70" step="5" value="30">
+                <output class="ctrl-output" id="customNodesValue" for="customNodesSlider">30</output>
+            </div>
+
+            <div class="adv-sep" aria-hidden="true"></div>
+
+            <div class="adv-group">
+                <span class="ctrl-label" id="link-label">Liens</span>
+                <div class="seg-btns" role="group" aria-labelledby="link-label">
+                    <button class="linkBtn seg-btn" data-link="weak">Faible</button>
+                    <button class="linkBtn seg-btn active" data-link="mixed">Mixte</button>
+                    <button class="linkBtn seg-btn" data-link="friend">Ami</button>
+                    <button class="linkBtn seg-btn" data-link="family">Famille</button>
+                </div>
+            </div>
+
+            <div class="adv-sep" aria-hidden="true"></div>
+
+            <div class="adv-group">
+                <label class="ctrl-label" for="credibilitySlider">Crédibilité</label>
+                <input type="range" id="credibilitySlider" class="ctrl-range" min="0.1" max="1.0" step="0.05" value="0.5" aria-label="Crédibilité de la rumeur">
+                <output class="ctrl-output" id="credibilityValue" for="credibilitySlider">0.50</output>
+            </div>
+
+            <div class="adv-sep" aria-hidden="true"></div>
+
+            <div class="adv-group">
+                <span class="ctrl-label">Patient zéro</span>
+                <button id="randomPatientZeroBtn" class="btn-ctrl">Aléatoire</button>
+                <span class="ctrl-hint">ou cliquez sur un nœud</span>
+            </div>
+
+        </div>
+
+    </div>
+
+    <!-- ═══════════════════════════════════════════════
+         GUIDE POPUP
+    ═══════════════════════════════════════════════ -->
+    <div id="guidePopup" class="popup hidden" role="dialog" aria-modal="true" aria-labelledby="guide-title">
+        <div class="modal-dialog modal-dialog--wide">
+            <div class="modal-header">
+                <h2 class="modal-title" id="guide-title">
+                    <svg width="16" height="16" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="7.5" cy="7.5" r="6.5"/><path d="M7.5 6.5v4.5M7.5 5h.01" stroke-linecap="round"/></svg>
+                    Guide d'utilisation
+                </h2>
+                <button class="popup-close modal-close" aria-label="Fermer">
+                    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 2l10 10M12 2L2 12" stroke-linecap="round"/></svg>
+                </button>
+            </div>
+            <div class="modal-body">
+
+                <!-- ── 1. Header bar ── -->
+                <section class="guide-section">
+                    <h3>📊 Barre d'en-tête</h3>
+                    <p>Affichée en permanence en haut, elle montre l'état global de la simulation en temps réel.</p>
+                    <div class="guide-table">
+                        <div class="guide-row">
+                            <div class="guide-key"><span class="gc gc--s">I</span> <span class="gc gc--i">S</span> <span class="gc gc--r">R</span></div>
+                            <div class="guide-val">Compteurs <strong>Ignorant</strong> / <strong>Spreader</strong> / <strong>Stifler</strong> — leur somme = nombre total de nœuds</div>
+                        </div>
+                        <div class="guide-row">
+                            <div class="guide-key">Ticks</div>
+                            <div class="guide-val">Nombre d'étapes de temps écoulées. La durée d'un tick dépend du réglage Vitesse (Lent = 3,5 s · Normal = 1,8 s · Rapide = 0,7 s)</div>
+                        </div>
+                        <div class="guide-row">
+                            <div class="guide-key">Croyance</div>
+                            <div class="guide-val">Niveau de conviction moyen de tous les nœuds (0–100 %) — monte à chaque transmission réussie</div>
+                        </div>
+                        <div class="guide-row">
+                            <div class="guide-key">R<sub>eff</sub></div>
+                            <div class="guide-val">Taux de diffusion effectif. <span class="gc gc--i">Rouge &gt; 1</span> : rumeur croît. <span class="gc gc--r">Vert &lt; 1</span> : déclin. Affiché dès le 2e tick — compare chaque tick au précédent</div>
+                        </div>
+                        <div class="guide-row">
+                            <div class="guide-key">Clustering</div>
+                            <div class="guide-val">Coefficient de Watts-Strogatz — proportion de triangles dans le graphe. Élevé = communautés denses</div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ── 2. Canvas ── -->
+                <section class="guide-section">
+                    <h3>🌐 Visualisation du réseau</h3>
+                    <p>Chaque cercle est un individu, chaque ligne est un lien social. La rumeur se propage le long de ces liens.</p>
+
+                    <p class="guide-sub-label">États des nœuds (modèle Daley-Kendall)</p>
+                    <div class="legend-grid">
+                        <div class="legend-item">
+                            <span class="legend-dot legend-dot--s" aria-hidden="true"></span>
+                            <div class="legend-text">
+                                <strong>Ignorant (Inconnu)</strong>
+                                <span>Bleu clair — n'a pas encore entendu la rumeur, peut être convaincu par un voisin Spreader</span>
+                            </div>
+                        </div>
+                        <div class="legend-item">
+                            <span class="legend-dot legend-dot--i" aria-hidden="true"></span>
+                            <div class="legend-text">
+                                <strong>Spreader (Propagateur)</strong>
+                                <span>Rouge pulsant + halo — croit à la rumeur et la propage activement à chaque tick</span>
+                            </div>
+                        </div>
+                        <div class="legend-item">
+                            <span class="legend-dot legend-dot--r" aria-hidden="true"></span>
+                            <div class="legend-text">
+                                <strong>Stifler (Découragé)</strong>
+                                <span>Bleu-vert — a arrêté de propager (sursaturation sociale). Peut oublier et redevenir Ignorant (ε = 0.01 / tick)</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <p class="guide-sub-label">Profils (taille + anneau)</p>
+                    <div class="legend-grid">
+                        <div class="legend-item">
+                            <span class="legend-ring legend-ring--gold" aria-hidden="true"></span>
+                            <div class="legend-text">
+                                <strong>Influencer</strong>
+                                <span>Grand nœud (r = 8) + anneau doré — influence ×2.5, onde large</span>
+                            </div>
+                        </div>
+                        <div class="legend-item">
+                            <span class="legend-dot legend-dot--s" style="opacity:0.55" aria-hidden="true"></span>
+                            <div class="legend-text">
+                                <strong>Normal</strong>
+                                <span>Taille moyenne (r = 5) — influence ×1.0</span>
+                            </div>
+                        </div>
+                        <div class="legend-item">
+                            <span class="legend-ring legend-ring--grey" aria-hidden="true"></span>
+                            <div class="legend-text">
+                                <strong>Isolé</strong>
+                                <span>Petit nœud (r = 3.5) + anneau gris — influence ×0.4, +25 % réceptif</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <p class="guide-sub-label">Arc de croyance</p>
+                    <div class="legend-grid">
+                        <div class="legend-item">
+                            <span class="legend-arc" aria-hidden="true"></span>
+                            <div class="legend-text">
+                                <strong>Arc ambré</strong>
+                                <span>Visible autour des nœuds Ignorants et Stiflers. La longueur de l'arc représente le niveau de conviction (0→100 %). Quand il dépasse 50 %, l'Ignorant bascule en Spreader</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <p class="guide-sub-label">Liens entre nœuds</p>
+                    <div class="legend-grid">
+                        <div class="legend-item">
+                            <span class="legend-edge legend-edge--normal" aria-hidden="true"></span>
+                            <div class="legend-text">
+                                <strong>Lien normal</strong>
+                                <span>Bleu-gris translucide — lien social actif</span>
+                            </div>
+                        </div>
+                        <div class="legend-item">
+                            <span class="legend-edge legend-edge--infected" aria-hidden="true"></span>
+                            <div class="legend-text">
+                                <strong>Lien actif (rouge)</strong>
+                                <span>Au moins un des deux nœuds est infecté — canal de propagation ouvert</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <p class="guide-sub-label">Effets de propagation</p>
+                    <div class="legend-grid">
+                        <div class="legend-item">
+                            <span class="legend-wave" aria-hidden="true"></span>
+                            <div class="legend-text">
+                                <strong>Onde d'infection</strong>
+                                <span>Cercle rouge + or qui s'expand — marque l'instant exact où un nœud vient d'être infecté</span>
+                            </div>
+                        </div>
+                        <div class="legend-item">
+                            <span class="legend-particle" aria-hidden="true"></span>
+                            <div class="legend-text">
+                                <strong>Particule</strong>
+                                <span>Point rouge se déplaçant le long d'un lien — représente le vecteur de transmission en cours</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <p class="guide-note">💡 <strong>Survol :</strong> pointez un nœud → anneau cyan + tooltip avec profil et croyance exacte. <strong>Clic :</strong> désigne ce nœud comme patient zéro et relance la simulation.</p>
+                </section>
+
+                <!-- ── 3. Primary controls ── -->
+                <section class="guide-section">
+                    <h3>🎛️ Contrôles principaux</h3>
+                    <div class="guide-table">
+                        <div class="guide-row">
+                            <div class="guide-key">PLAY / PAUSE</div>
+                            <div class="guide-val">Lance ou suspend la simulation. Raccourci : <kbd>Espace</kbd></div>
+                        </div>
+                        <div class="guide-row">
+                            <div class="guide-key">Reset</div>
+                            <div class="guide-val">Remet tous les nœuds en Ignorant et réinitialise les compteurs. Raccourci : <kbd>R</kbd></div>
+                        </div>
+                        <div class="guide-row">
+                            <div class="guide-key">Nouveau</div>
+                            <div class="guide-val">Génère un réseau entièrement nouveau et réinitialise automatiquement la simulation (ticks, R<sub>eff</sub>, historique). Raccourci : <kbd>N</kbd></div>
+                        </div>
+                        <div class="guide-row">
+                            <div class="guide-key">⛶</div>
+                            <div class="guide-val">Active / désactive le mode plein écran du navigateur</div>
+                        </div>
+                        <div class="guide-row">
+                            <div class="guide-key">Nœuds</div>
+                            <div class="guide-val">Slider 10–70 : nombre de nœuds dans le réseau. Appliqué au prochain clic sur « Nouveau »</div>
+                        </div>
+                        <div class="guide-row">
+                            <div class="guide-key">Vitesse</div>
+                            <div class="guide-val"><em>Lent</em> (3,5 s/tick) · <em>Normal</em> (1,8 s/tick) · <em>Rapide</em> (0,7 s/tick) — contrôle la cadence de la simulation en temps réel</div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ── 4. Scenarios ── -->
+                <section class="guide-section">
+                    <h3>🎬 Scénarios prédéfinis</h3>
+                    <p>Chaque bouton configure instantanément un réseau typique :</p>
+                    <div class="guide-table">
+                        <div class="guide-row"><div class="guide-key">📊 Normal</div><div class="guide-val">Réseau mixte équilibré — configuration de référence</div></div>
+                        <div class="guide-row"><div class="guide-key">⭐ Influenceurs</div><div class="guide-val">Tous influenceurs — propagation explosive et rapide</div></div>
+                        <div class="guide-row"><div class="guide-key">🏝️ Isolés</div><div class="guide-val">Tous isolés — propagation lente, forte résistance</div></div>
+                        <div class="guide-row"><div class="guide-key">🏘️ Communautés</div><div class="guide-val">Groupes denses peu connectés entre eux — la rumeur reste longtemps confinée</div></div>
+                        <div class="guide-row"><div class="guide-key">🏘️ Village</div><div class="guide-val">20 nœuds très denses — propagation rapide et quasi-totale</div></div>
+                        <div class="guide-row"><div class="guide-key">🏙️ Grande ville</div><div class="guide-val">70 nœuds clairsemés — propagation lente et partielle</div></div>
+                        <div class="guide-row"><div class="guide-key">👑 Élite</div><div class="guide-val">Influenceurs en communautés — cascades d'infection entre groupes</div></div>
+                        <div class="guide-row"><div class="guide-key">🔥 Épidémie</div><div class="guide-val">Liens forts, tous susceptibles — propagation maximale, R<sub>eff</sub> très élevé</div></div>
+                    </div>
+                </section>
+
+                <!-- ── 5. Custom mode ── -->
+                <section class="guide-section">
+                    <h3>⚙️ Mode personnalisé</h3>
+                    <p>Cliquez sur <strong>⚙ Personnalisé</strong> pour régler finement chaque paramètre :</p>
+                    <div class="guide-table">
+                        <div class="guide-row"><div class="guide-key">Profil</div><div class="guide-val"><em>Influencer</em> (×2.5) · <em>Mixte</em> (mélange) · <em>Isolé</em> (×0.4)</div></div>
+                        <div class="guide-row"><div class="guide-key">Structure</div><div class="guide-val"><em>Aléatoire</em> (liens au hasard) · <em>Dense</em> (très connecté) · <em>Communautés</em> (groupes)</div></div>
+                        <div class="guide-row"><div class="guide-key">Densité</div><div class="guide-val">Probabilité qu'une paire de nœuds soit reliée (0.05 → 0.5)</div></div>
+                        <div class="guide-row"><div class="guide-key">Nœuds</div><div class="guide-val">Nombre de nœuds pour ce réseau personnalisé (10–70)</div></div>
+                        <div class="guide-row"><div class="guide-key">Liens</div><div class="guide-val"><em>Faible</em> (poids 0.2) · <em>Mixte</em> · <em>Ami</em> (0.6) · <em>Famille</em> (1.0) — plus le poids est élevé, plus la transmission est facile</div></div>
+                        <div class="guide-row"><div class="guide-key">Crédibilité</div><div class="guide-val">Force intrinsèque de la rumeur (0.1 → 1.0). Multiplie directement la probabilité de transmission β</div></div>
+                        <div class="guide-row"><div class="guide-key">Patient zéro</div><div class="guide-val">Aléatoire ou cliquez directement sur un nœud dans le réseau</div></div>
+                    </div>
+                </section>
+
+                <!-- ── 6. Keyboard ── -->
+                <section class="guide-section">
+                    <h3>⌨️ Raccourcis clavier</h3>
+                    <div class="shortcut-list">
+                        <div class="shortcut-row"><kbd>Espace</kbd><span>Play / Pause</span></div>
+                        <div class="shortcut-row"><kbd>R</kbd><span>Reset</span></div>
+                        <div class="shortcut-row"><kbd>N</kbd><span>Nouveau réseau</span></div>
+                        <div class="shortcut-row"><kbd>G</kbd><span>Ce guide</span></div>
+                        <div class="shortcut-row"><kbd>M</kbd><span>Les Maths</span></div>
+                        <div class="shortcut-row"><kbd>Échap</kbd><span>Fermer la popup</span></div>
+                    </div>
+                </section>
+
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════
+         MATHS POPUP
+    ═══════════════════════════════════════════════ -->
+    <div id="mathsPopup" class="popup hidden" role="dialog" aria-modal="true" aria-labelledby="maths-title">
+        <div class="modal-dialog modal-dialog--wide">
+            <div class="modal-header">
+                <h2 class="modal-title" id="maths-title">
+                    <svg width="16" height="16" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 7.5h11M7.5 2v11" stroke-linecap="round"/></svg>
+                    Les mathématiques derrière
+                </h2>
+                <button class="popup-close modal-close" aria-label="Fermer">
+                    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 2l10 10M12 2L2 12" stroke-linecap="round"/></svg>
+                </button>
+            </div>
+            <div class="modal-body">
+
+                <section class="maths-section">
+                    <h3>Le modèle Daley-Kendall (DK)</h3>
+                    <p class="section-desc">Conçu pour les rumeurs (Daley &amp; Kendall, 1965). La différence clé avec SIR : on arrête de propager quand on réalise que tout le monde sait déjà — pas au hasard.</p>
+
+                    <div class="sir-flow">
+                        <div class="sir-box sir-box--s">
+                            <strong>I</strong>
+                            <span>Ignorant</span>
+                            <small>N'a pas entendu</small>
+                        </div>
+                        <div class="sir-arrow">
+                            <div class="sir-arrow-line" aria-hidden="true"></div>
+                            <span>β · I · S / N</span>
+                        </div>
+                        <div class="sir-box sir-box--i">
+                            <strong>S</strong>
+                            <span>Spreader</span>
+                            <small>Propage</small>
+                        </div>
+                        <div class="sir-arrow">
+                            <div class="sir-arrow-line" aria-hidden="true"></div>
+                            <span>γ · S · (S+R) / N</span>
+                        </div>
+                        <div class="sir-box sir-box--r">
+                            <strong>R</strong>
+                            <span>Stifler</span>
+                            <small>Découragé</small>
+                        </div>
+                    </div>
+
+                    <div class="eq-block">
+                        <div class="eq-row"><span class="eq-lhs">ΔI</span><span class="eq-rhs"><span class="eq-neg">−β·I·S</span><span class="eq-pos"> + ε·R</span></span></div>
+                        <div class="eq-row"><span class="eq-lhs">ΔS</span><span class="eq-rhs"><span class="eq-pos">+β·I·S</span><span class="eq-neg"> − γ·S·(S+R)</span></span></div>
+                        <div class="eq-row"><span class="eq-lhs">ΔR</span><span class="eq-rhs"><span class="eq-pos">+γ·S·(S+R)</span><span class="eq-neg"> − ε·R</span></span></div>
+                    </div>
+                    <div class="factor-grid" style="margin-top:8px">
+                        <div class="factor-card"><span class="factor-name">β</span><span class="factor-val">transmission</span></div>
+                        <div class="factor-card"><span class="factor-name">γ = 0.15</span><span class="factor-val">stifling</span></div>
+                        <div class="factor-card"><span class="factor-name">ε = 0.01</span><span class="factor-val">oubli</span></div>
+                        <div class="factor-card"><span class="factor-name">μ = 0.5</span><span class="factor-val">Deffuant</span></div>
+                    </div>
+                </section>
+
+                <section class="maths-section">
+                    <h3>Taux de diffusion effectif R<sub>eff</sub></h3>
+                    <div class="formula-block">R<sub>eff</sub> = nouveaux Spreaders au tick N / Spreaders actifs au tick N−1 <span class="formula-meta">(comparaison tick par tick, dès le 2e tick)</span></div>
+                    <div class="r0-live">
+                        <span class="r0-live-label">Valeur actuelle</span>
+                        <strong class="r0-live-value" id="r0PopupValue">—</strong>
+                        <span class="r0-live-status" id="r0PopupStatus"></span>
+                    </div>
+                    <ul class="maths-list">
+                        <li><span class="tag tag--red">R<sub>eff</sub> &gt; 1</span> La rumeur se répand — chaque Spreader en convainc plus d'un</li>
+                        <li><span class="tag tag--grey">R<sub>eff</sub> = 1</span> Rumeur endémique — stable</li>
+                        <li><span class="tag tag--green">R<sub>eff</sub> &lt; 1</span> La rumeur décline — les Stiflers freinent la diffusion</li>
+                        <li><span class="tag tag--grey">R<sub>eff</sub> = 0</span> Aucun nouveau Spreader ce tick — la rumeur s'éteint</li>
+                    </ul>
+                </section>
+
+                <section class="maths-section">
+                    <h3>Probabilité de transmission β</h3>
+                    <div class="formula-block">β = crédibilité × (belief / 100) × min(1, influence / 10)</div>
+                    <div class="formula-block formula-block--sm">influence = degré × profil × (1 + belief/100) × poids_lien × susceptibilité</div>
+                    <div class="formula-block formula-block--sm">susceptibilité = 1 − (belief_cible / 100) + 0.25 si isolé</div>
+                    <div class="factor-grid">
+                        <div class="factor-card"><span class="factor-name">Crédibilité</span><span class="factor-val">0.1 → 1.0</span></div>
+                        <div class="factor-card"><span class="factor-name">Profil</span><span class="factor-val">×2.5 / ×1.0 / ×0.4</span></div>
+                        <div class="factor-card"><span class="factor-name">Lien</span><span class="factor-val">0.2 → 1.0</span></div>
+                        <div class="factor-card"><span class="factor-name">Belief</span><span class="factor-val">seuil 50 %</span></div>
+                    </div>
+                </section>
+
+                <section class="maths-section">
+                    <h3>Dynamique d'opinions — Modèle de Deffuant</h3>
+                    <div class="formula-block">Δbelief = μ × (belief<sub>Spreader</sub> − belief<sub>Ignorant</sub>)</div>
+                    <p>μ = 0.5 (taux de convergence). À chaque contact réussi, la croyance de l'Ignorant converge vers celle du Spreader. Quand elle dépasse 50 %, l'Ignorant devient Spreader.</p>
+                </section>
+
+                <section class="maths-section">
+                    <h3>Coefficient de clustering (Watts-Strogatz)</h3>
+                    <div class="formula-block">C = triangles réels / triangles possibles</div>
+                    <p>Valeur actuelle : <strong id="clusterPopupValue">—</strong> — Un C élevé indique des communautés denses → la rumeur flambe intra-groupe mais peine à franchir les ponts inter-groupes.</p>
+                </section>
+
+                <section class="maths-section">
+                    <h3>Évolution temporelle I(t) / S(t) / R(t)</h3>
+                    <p class="section-desc">Signature dynamique du modèle DK — noter que S(t) monte puis descend, pendant que R(t) absorbe les Spreaders découragés :</p>
+                    <div class="curve-wrapper">
+                        <canvas id="sirCurveCanvas" aria-label="Graphique des courbes DK I(t)/S(t)/R(t)"></canvas>
+                    </div>
+                </section>
+
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<script src="core/Edge.js"></script>
+<script src="core/Node.js"></script>
+<script src="core/MathModel.js"></script>
+<script src="core/Simulation.js"></script>
+<script src="data/Scenarios.js"></script>
+<script src="render/Renderer.js"></script>
+<script src="ui/ui.js"></script>
+<script src="main.js"></script>
+</body>
+</html>
